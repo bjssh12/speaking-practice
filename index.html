@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ff4a1c">
+<title>Speaking practice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Instrument+Sans:wght@400;600&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#121212,#f3ece8);--soft:light-dark(#5b5552,#b9aea8);
+--line:light-dark(#e6e1de,#2e2522);--acc:light-dark(#ff4a1c,#ff6a40);--onacc:#fff;--panel:light-dark(#f6f3f1,#1c1512)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Instrument Sans","Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:16px}
+h1{font:800 40px/1.05 "Sofia Sans Condensed","Noto Sans KR",sans-serif;margin:0}
+.count{color:var(--soft);font-size:14px;white-space:nowrap}
+button{font:inherit;cursor:pointer;border-radius:12px;min-height:44px;padding:0 18px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.main{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600}
+.cats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.cats button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stage{background:var(--acc);color:var(--onacc);border-radius:20px;padding:22px 20px;min-height:200px;display:flex;flex-direction:column;justify-content:space-between;gap:18px}
+.say{font:600 24px/1.3 "Instrument Sans",sans-serif;margin:0;text-wrap:balance}
+.say.none{font-size:17px;font-weight:400;opacity:.85}
+.sit{margin:0;font-size:16px;text-wrap:balance}
+.stage button{background:transparent;color:var(--onacc);border-color:rgba(255,255,255,.6);align-self:flex-start}
+textarea{width:100%;min-height:110px;margin-top:18px;font:inherit;font-size:17px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);resize:vertical}
+.tip{color:var(--soft);font-size:14px;margin:8px 0 12px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts .main{flex:1}
+.mic[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ans{margin-top:24px;border-top:1px solid var(--line);padding-top:20px}
+.model{font-size:20px;font-weight:600;line-height:1.45;margin:0 0 6px;display:flex;gap:10px;align-items:flex-start}
+.model span{flex:1}
+.model mark{background:transparent;color:var(--acc);text-decoration:underline;text-underline-offset:3px}
+.legend{color:var(--soft);font-size:14px;margin:0 0 12px}
+.alt,.tp{background:var(--panel);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.alt b,.tp b{display:block;font-size:14px;color:var(--soft);font-weight:600}
+.grade{display:flex;gap:8px;margin-top:16px}
+.grade button{flex:1}
+.sm{min-height:36px;padding:0 12px;font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Speaking practice</h1>
+  <span class="count" id="count"></span>
+</header>
+
+<div class="cats" id="cats">
+  <button data-c="all" aria-pressed="true">전체</button>
+  <button data-c="business" aria-pressed="false">업무</button>
+  <button data-c="daily" aria-pressed="false">일상</button>
+  <button data-c="trip" aria-pressed="false">출장·전시</button>
+</div>
+
+<section class="stage">
+  <p class="say" id="say"></p>
+  <p class="sit" id="sit"></p>
+  <button id="hear">다시 듣기</button>
+</section>
+
+<textarea id="ans" placeholder="영어로 답하기" autocapitalize="sentences" spellcheck="false"></textarea>
+<p class="tip" id="tip">키보드의 마이크 버튼을 누르고 영어로 말해도 됩니다.</p>
+<div class="acts">
+  <button class="mic" id="mic" aria-pressed="false" hidden>말하기</button>
+  <button class="main" id="show">모범 답안 보기</button>
+  <button id="skip">넘기기</button>
+</div>
+
+<section class="ans" id="ansBox" hidden>
+  <p class="model"><span id="model"></span><button class="sm" id="hearModel">듣기</button></p>
+  <p class="legend" id="legend"></p>
+  <div class="alt" id="alt" hidden><b>이렇게도 말합니다</b><span></span></div>
+  <div class="tp" id="tp" hidden><b>포인트</b><span></span></div>
+  <div class="grade">
+    <button id="again">다시 볼래요</button>
+    <button class="main" id="ok">맞았어요</button>
+  </div>
+</section>
+</main>
+
+<script src="questions.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const Q = window.QUESTIONS || [];
+const KEY = 'sp-progress-v1';
+
+// 진행 기록: 문제 답안 → { box: 0~3, seen }
+let P = {};
+try { P = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { P = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {} };
+
+let cat = 'all', cur = null, recent = [], done = 0;
+
+/* ---------- 문제 고르기: 틀린 문제(box 낮음)를 더 자주 ---------- */
+function pick() {
+  const pool = Q.filter(q => cat === 'all' || q.c === cat);
+  const fresh = pool.filter(q => !recent.includes(q.a));
+  const list = fresh.length ? fresh : pool;
+  const w = list.map(q => [1, 0.8, 0.35, 0.12][P[q.a]?.box ?? 0] * (P[q.a] ? 1 : 1.2));
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; }
+  return list[list.length - 1];
+}
+function next() {
+  stopMic();
+  cur = pick();
+  if (!cur) return;
+  recent.push(cur.a); recent = recent.slice(-6);
+  const say = $('say');
+  say.textContent = cur.o ? '“' + cur.o + '”' : '먼저 말을 거는 상황입니다.';
+  say.className = 'say' + (cur.o ? '' : ' none');
+  $('sit').textContent = cur.s;
+  $('hear').hidden = !cur.o;
+  $('ans').value = '';
+  $('ansBox').hidden = true;
+  updateCount();
+  if (cur.o) speak(cur.o);
+}
+
+/* ---------- 비교: 모범 답안에서 내 답에 없는 단어를 표시 ---------- */
+const words = s => (s.toLowerCase().replace(/[’']/g, "'").match(/[a-z0-9']+/g) || []);
+function compare(model, mine) {
+  const have = {};
+  words(mine).forEach(w => have[w] = (have[w] || 0) + 1);
+  let miss = 0;
+  const html = model.split(/(\s+)/).map(tok => {
+    const w = words(tok)[0];
+    if (!w) return esc(tok);
+    if (have[w]) { have[w]--; return esc(tok); }
+    miss++;
+    return '<mark>' + esc(tok) + '</mark>';
+  }).join('');
+  return { html, miss };
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function show() {
+  if (!cur) return;
+  stopMic();
+  const mine = $('ans').value.trim();
+  const r = compare(cur.a, mine);
+  $('model').innerHTML = mine ? r.html : esc(cur.a);
+  $('legend').textContent = !mine ? '먼저 말해 보고 비교하면 더 좋습니다.'
+    : r.miss ? '밑줄 단어가 내 답에 없습니다. 뜻이 같으면 맞은 것으로 쳐도 됩니다.'
+    : '모범 답안의 단어를 모두 썼습니다.';
+  const alt = $('alt'), tp = $('tp');
+  alt.hidden = !cur.b; if (cur.b) alt.querySelector('span').textContent = cur.b;
+  tp.hidden = !cur.t; if (cur.t) tp.querySelector('span').textContent = cur.t;
+  $('ansBox').hidden = false;
+  $('ansBox').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  speak(cur.a);
+}
+function grade(good) {
+  const p = P[cur.a] || { box: 0, seen: 0 };
+  p.box = good ? Math.min(3, p.box + 1) : 0;
+  p.seen++;
+  P[cur.a] = p; save();
+  done++;
+  next();
+}
+function updateCount() {
+  const weak = Q.filter(q => P[q.a] && P[q.a].box === 0).length;
+  $('count').textContent = '오늘 ' + done + '문제' + (weak ? ' · 다시 볼 문제 ' + weak : '');
+}
+
+/* ---------- 읽어 주기 ---------- */
+let voice = null;
+function pickVoice() {
+  const vs = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang));
+  voice = vs.find(v => /Samantha|Ava|Allison|Google US English/i.test(v.name)) || vs[0] || null;
+}
+try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch (e) {}
+function speak(text) {
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US'; u.rate = 0.95; if (voice) u.voice = voice;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* ---------- 마이크 (지원하는 브라우저만) ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, base = '';
+function stopMic() { if (rec) { try { rec.stop(); } catch (e) {} } }
+if (SR) {
+  $('mic').hidden = false;
+  $('mic').onclick = () => {
+    if (rec) { stopMic(); return; }
+    try {
+      speechSynthesis.cancel();
+      rec = new SR();
+      rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false;
+      base = $('ans').value ? $('ans').value.trim() + ' ' : '';
+      rec.onresult = ev => {
+        let t = '';
+        for (const r of ev.results) t += r[0].transcript;
+        $('ans').value = base + t.trim();
+      };
+      rec.onerror = ev => {
+        if (/not-allowed|audio-capture|service-not-allowed/.test(ev.error)) {
+          $('mic').hidden = true;
+          $('tip').textContent = '마이크 버튼을 쓸 수 없습니다. 키보드의 마이크 버튼으로 말해 주십시오.';
+        }
+      };
+      rec.onend = () => { rec = null; $('mic').setAttribute('aria-pressed', 'false'); $('mic').textContent = '말하기'; };
+      rec.start();
+      $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '멈추기';
+    } catch (e) { rec = null; }
+  };
+}
+
+/* ---------- 이벤트 ---------- */
+$('cats').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  cat = b.dataset.c;
+  document.querySelectorAll('#cats button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  recent = []; next();
+};
+$('hear').onclick = () => cur?.o && speak(cur.o);
+$('hearModel').onclick = () => cur && speak(cur.a);
+$('show').onclick = show;
+$('skip').onclick = next;
+$('ok').onclick = () => grade(true);
+$('again').onclick = () => grade(false);
+
+next();
+}
+</script>
+</body>
+</html>
