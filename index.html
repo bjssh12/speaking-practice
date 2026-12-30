@@ -142,8 +142,14 @@ let cat = 'all', cur = null, recent = [], done = 0, ansVal = '';
 /* ---------- 읽어 주기 ---------- */
 let voice = null;
 function pickVoice() {
-  const vs = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang));
-  voice = vs.find(v => /Samantha|Ava|Allison|Google US English/i.test(v.name)) || vs[0] || null;
+  // 장난감 목소리는 빼고, 자연스러운 목소리 순서로 고름 (기기마다 가진 목소리가 다름)
+  const JUNK = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Wobble|Fred|Good News|Jester|Junior|Kathy|Organ|Superstar|Ralph|Trinoids|Whisper|Zarvox|Grandma|Grandpa|Rocko|Eddy|Flo|Reed|Sandy|Shelley/i;
+  const vs = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang) && !JUNK.test(v.name));
+  const rank = v => /Google US English/i.test(v.name) ? 0
+    : /Premium|Enhanced|Neural|Natural|Siri/i.test(v.name) ? 1
+    : /Ava|Zoe|Evan|Nathan|Allison|Susan|Joelle|Noelle|Tom|Aria|Jenny|Guy/i.test(v.name) ? 2
+    : /Samantha/i.test(v.name) ? 3 : 4;
+  voice = vs.sort((a, b) => rank(a) - rank(b))[0] || null;
 }
 try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch (e) {}
 function speak(text) {
@@ -197,18 +203,24 @@ const shadowBtn = micOk ? btn('#shadowBtn', '따라 읽기', { variant: 'outline
 
 /* ---------- 마이크 동작 ---------- */
 function stopMic() { if (rec) { try { rec.stop(); } catch (e) {} } }
-function disableMic() {
+let micMsg = '';
+function disableMic(why) {
   micOk = false;
-  ta.update({ trailingIcons: [], showBottom: false, description: '마이크 버튼을 쓸 수 없습니다. ' + TIP });
+  ta.update({ trailingIcons: [], description: (why || '마이크 버튼을 쓸 수 없습니다.') + ' ' + TIP });
   $('shadowBox').hidden = true;
 }
 function listen(onText, onEnd) {
   speechSynthesis.cancel();
   rec = new SR();
   rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false;
-  rec.onresult = ev => { let t = ''; for (const r of ev.results) t += r[0].transcript; onText(t.trim()); };
-  rec.onerror = ev => { if (/not-allowed|audio-capture|service-not-allowed/.test(ev.error)) disableMic(); };
+  rec.onresult = ev => { let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; onText(t.trim()); };
+  rec.onerror = ev => {
+    if (/not-allowed|service-not-allowed/.test(ev.error)) { disableMic('마이크 권한이 꺼져 있습니다. 브라우저 설정에서 마이크를 허용해 주십시오.'); return; }
+    const msg = { 'no-speech': '말소리가 들리지 않았습니다. 다시 눌러 말해 주십시오.', 'audio-capture': '마이크를 찾지 못했습니다.', network: '인터넷 연결을 확인해 주십시오.' }[ev.error];
+    micMsg = (msg || '음성 인식이 멈췄습니다.') + ' (' + ev.error + ')';
+  };
   rec.onend = () => { rec = null; onEnd && onEnd(); };
+  micMsg = '';
   rec.start();
 }
 function toggleMic() {
@@ -216,9 +228,9 @@ function toggleMic() {
   if (rec) { stopMic(); return; }
   try {
     base = ansVal ? ansVal.trim() + ' ' : '';
-    listen(t => setAns(base + t), () => { if (micOk) ta.update({ description: TIP }); });
+    listen(t => setAns(base + t), () => { if (micOk) ta.update({ description: micMsg || TIP }); });
     ta.update({ description: '듣는 중입니다. 다시 누르면 멈춥니다.' });
-  } catch (e) { rec = null; }
+  } catch (e) { rec = null; ta.update({ description: '음성 인식을 시작하지 못했습니다. (' + e.name + ')' }); }
 }
 
 /* ---------- 따라 읽기: 정답 문장을 읽으면 못 알아들은 단어 표시 ---------- */
@@ -229,7 +241,7 @@ function toggleShadow() {
   const out = $('shadowResult');
   try {
     listen(t => { heard = t; out.textContent = '들린 문장: ' + t; }, () => {
-      if (!heard) { out.textContent = '아무 말도 들리지 않았습니다. 다시 눌러 읽어 주십시오.'; return; }
+      if (!heard) { out.textContent = micMsg || '아무 말도 들리지 않았습니다. 다시 눌러 읽어 주십시오.'; return; }
       const r = compare(shown, heard);
       out.innerHTML = r.miss
         ? '잘 알아듣지 못한 단어에 밑줄을 쳤습니다. 이 단어들을 천천히 다시 읽어 보세요.<br>' + r.html + '<br>들린 문장: ' + esc(heard)
