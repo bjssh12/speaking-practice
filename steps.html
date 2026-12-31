@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="iq-light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Saymo 스텝</title>
+<meta name="apple-mobile-web-app-title" content="Saymo">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="ds/octopus-ds.standalone.css">
+<style>
+/* 부품 바깥 골격만 둡니다. 부품 모양은 DS 그대로 (rules/standalone.md §6) */
+*{box-sizing:border-box}
+[hidden][hidden]{display:none}
+body{margin:0;background:var(--o-background-base);color:var(--o-text-basic);font-family:var(--o-font-family);
+  font-size:var(--o-font-size-body1-normal);line-height:var(--o-line-height-body1-normal);overflow-x:clip}
+/* 줄바꿈 보정은 화면 글자에만 (부품 안에는 내려가지 않게) */
+.sit,.say,.model,.tutor-line,.shadow-result,.count{word-break:keep-all;overflow-wrap:break-word}
+.ai-row > *,.say-row > *,.model-row > *{min-width:0}
+main{max-width:640px;margin:0 auto;padding:16px 16px 0;display:flex;flex-direction:column;gap:16px}
+
+/* 머리: 로고 + 설정 */
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-right:-8px}
+.logo{margin:0;display:flex;align-items:center;color:var(--o-text-strong)}
+.logo-svg{height:32px;width:auto;display:block}
+
+/* 진행 줄: 오늘 푼 수 + 이전·다음 */
+.nav-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.count{font-size:var(--o-font-size-label2);line-height:var(--o-line-height-label2);color:var(--o-text-subtle);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.nav{display:flex;gap:4px}
+.nav-info{display:flex;align-items:baseline;gap:8px}
+.qno{font-size:var(--o-font-size-body1-normal);font-weight:var(--o-font-weight-heading2);line-height:var(--o-line-height-body1-normal);
+  color:var(--o-text-strong);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* 대화 */
+.thread{display:flex;flex-direction:column;gap:20px;padding-bottom:8px}
+.scene{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--o-radius-12);
+  border:1px solid var(--o-border-translucent-subtler)}
+.ai-row{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
+.avatar{width:40px;height:40px;display:block;transform-origin:50% 80%}
+[data-theme$="light"] .avatar{filter:drop-shadow(0 0 1px var(--o-border-subtle))}
+@media (prefers-reduced-motion: no-preference){
+  .avatar.hearing{animation:hear 1.2s ease-in-out infinite}
+}
+@keyframes hear{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+.msg{display:flex;flex-direction:column;gap:12px}
+.idiom-list .ex-mean,.idiom-list .ex{display:block}
+.idiom-list .ex{margin-top:4px;color:var(--o-text-subtle);font-family:var(--o-font-family-en)}
+.nav-info #toMap{margin-left:-8px}
+.map{display:flex;flex-direction:column;gap:16px;margin-top:8px}
+.idiom{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.idiom-mean{color:var(--o-text-subtle);font-size:var(--o-font-size-body1-normal)}
+.sit{margin:0;color:var(--o-text-subtle);white-space:pre-line}
+.say-row,.model-row{display:flex;gap:4px;align-items:flex-start;justify-content:space-between}
+.say,.model{margin:0;font-family:var(--o-font-family-en);font-size:var(--o-font-size-heading2);font-weight:var(--o-font-weight-heading2);
+  line-height:var(--o-line-height-heading2);color:var(--o-text-strong);text-wrap:balance;white-space:normal}
+.say.none{font-family:var(--o-font-family);font-size:var(--o-font-size-body1-normal);font-weight:var(--o-font-weight-body1-normal);
+  line-height:var(--o-line-height-body1-normal);color:var(--o-text-subtle)}
+.model mark,.shadow-result mark{background:none;color:inherit;text-decoration:underline;text-decoration-color:var(--o-status-warning-icon);
+  text-decoration-thickness:2px;text-underline-offset:4px}
+.tutor-line{margin:0;white-space:pre-line}
+.shadow-result{margin:0;font-family:var(--o-font-family-en);white-space:normal}
+.msg-acts{display:flex;gap:8px;flex-wrap:wrap}
+
+/* 아래에 붙는 입력 영역 */
+/* 대화 바로 아래에 붙고, 대화가 길어지면 화면 아래에 머묾 */
+.composer{position:sticky;bottom:0;z-index:5;margin:0 -16px;padding:12px 16px calc(24px + env(safe-area-inset-bottom));
+  background:var(--o-background-base)}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grade > *{display:flex}
+.grade .op-button{width:100%}
+
+/* 터치 화면에는 키보드가 없어 OpChatInput 아래 키 안내(Enter 보내기·Shift+Enter 줄바꿈)가 맞지 않음 → 터치 기기에서만 숨김 */
+@media (hover: none) and (pointer: coarse){ .op-chat-input__helper{display:none} }
+
+/* 설정 창 안 */
+.settings{display:flex;flex-direction:column;gap:20px;padding:8px 0 20px}
+.setting{display:flex;flex-direction:column;gap:8px}
+.setting--row{flex-direction:row;align-items:center;justify-content:space-between}
+.setting-n{margin-left:8px;font-weight:400;color:var(--o-text-subtle)}
+.setting-acts{display:flex;gap:4px}
+.setting h3{margin:0;font-size:var(--o-font-size-body1-normal);font-weight:var(--o-font-weight-heading2);
+  line-height:var(--o-line-height-body1-normal);color:var(--o-text-strong)}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 class="logo" aria-label="Saymo"><svg class="logo-svg" aria-hidden="true" viewBox="0 6 162 52" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <g stroke="currentColor" stroke-width="7">
+    <!-- s -->
+    <path d="M23 18.5C21 15.5 17.5 14 14 14 9 14 6.5 16.8 6.5 20.2c0 8.3 17.5 4.8 17.5 13.3 0 4-3.4 6.5-8.6 6.5-4 0-7.4-1.6-9.4-4.5"/>
+    <!-- a -->
+    <path d="M54.5 28.5a11.5 11.5 0 1 0-23 0 11.5 11.5 0 1 0 23 0V40"/>
+    <!-- y -->
+    <path d="M64 17l10.5 22"/>
+    <path d="M85 17L72.5 45.5C70.8 49.4 68.4 51.5 64.5 51.5"/>
+    <!-- m -->
+    <path d="M93 40V17M93 25.5C93 20 96.5 16.5 101 16.5s7.5 3.5 7.5 9V40M108.5 25.5c0-5.5 3.5-9 8-9s7.5 3.5 7.5 9V40"/>
+  </g>
+  <!-- o -->
+  <circle cx="143" cy="28.5" r="11.5" stroke="currentColor" stroke-width="7"/>
+</svg></h1>
+    <div id="settingsBtn"></div>
+  </header>
+  <div id="settingsDlg"></div>
+
+  <!-- 스텝 지도: 상황 순서로 8~10문제씩, 다 맞히면 다음 스텝이 열림 -->
+  <div id="map"></div>
+
+  <div class="nav-row">
+    <div class="nav-info"><div id="toMap"></div><span class="qno" id="qno"></span><span class="count" id="count"></span></div>
+    <div class="nav"><div id="prevQ"></div><div id="nextQ"></div></div>
+  </div>
+
+  <div id="thread" aria-live="polite"></div>
+
+  <!-- 채팅 입력: 답을 보기 전엔 OpChatInput, 본 뒤엔 채점 버튼 -->
+  <div class="composer">
+    <div id="chat"></div>
+    <div class="grade" id="grade" hidden>
+      <div id="again"></div>
+      <div id="ok"></div>
+    </div>
+  </div>
+</main>
+
+<script src="questions.js"></script>
+<script src="ds/octopus-ds.standalone.js"></script>
+<script>
+{
+const DS = window.OctopusDS;
+const C = DS.components, h = DS.h;
+const $ = id => document.getElementById(id);
+const Q = window.QUESTIONS || [];
+Q.forEach((q, i) => { q.no = i + 1; });   // 문제 번호: 문제 은행 순서 그대로 (기기 바꿔도 같은 번호)
+// 장면 변형: 같은 장면을 쓰는 문제끼리 돌아가며 다른 컷을 씁니다 (art/scenes/<sc>-2.jpg …)
+const SCENE_N = { desk: 4, meeting: 3, oneonone: 3, review: 3, phone: 3, client: 3, video: 3, present: 3,
+  friends: 3, pantry: 3, booth: 3, cafe: 3, onboard: 3, afterwork: 3 };
+{ const seen = {};
+  Q.forEach(q => { if (!q.sc) return; const k = seen[q.sc] = (seen[q.sc] || 0) + 1; const v = (k - 1) % (SCENE_N[q.sc] || 1);
+    q.img = 'art/scenes/' + q.sc + (v ? '-' + (v + 1) : '') + '.jpg'; }); }
+const KEY = 'sp-progress-v1';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- 테마: IQ 라이트·다크. 고른 적이 없으면 처음에만 기기 설정을 따른다 ---------- */
+const forced = (location.hash.match(/(light|dark)/) || [])[1];
+let themePref = '';
+try { themePref = localStorage.getItem('sp-theme'); } catch (e) {}
+if (themePref !== 'light' && themePref !== 'dark') themePref = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+const applyTheme = () => DS.setTheme(document.documentElement, 'iq', forced || themePref);
+applyTheme();
+
+/* ---------- 진행 기록 (이 기기에만) ---------- */
+let P = {};
+try { P = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { P = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {} };
+const LOGKEY = 'sp-log-v1';
+let LOG = [];
+try { LOG = JSON.parse(localStorage.getItem(LOGKEY) || '[]') || []; } catch (e) { LOG = []; }
+const saveLog = () => { try { localStorage.setItem(LOGKEY, JSON.stringify(LOG.slice(-300))); } catch (e) {} };
+
+/* ---------- 화면 상태: 대화 한 판 ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const S = DS.reactive({
+  q: null,            // 지금 문제
+  mine: '',           // 보낸 내 답
+  revealed: false,    // 모범 답안을 열었는지
+  shown: '',          // 보여 준 정답 문장 (모범 답안 또는 가장 가까운 맞는 표현)
+  modelHtml: '',
+  say: '',            // 답 아래 캐릭터 한 줄
+  info: [],           // 모범 답안 · 다른 표현 · 포인트
+  checks: [],         // 고칠 점
+  shadowHtml: '',     // 따라 읽기에서 못 알아들은 단어
+  status: '',         // 맨 아래 캐릭터 알림 (듣는 중, 오류)
+  mood: 'listen',
+  hearing: false,
+  micOk: !!SR,
+  input: '',
+  logN: LOG.length,
+  theme: themePref,
+  sayOpen: false,     // 상대방 말: 처음엔 가리고 누르면 보임 (듣기 연습)
+});
+let cur = null, cat = 'all', recent = [], done = 0, lastLog = -1, afterGrade = null;
+const tutor = (m, text) => { S.mood = m; S.status = text; };
+['listen', 'happy', 'cheer', 'think'].forEach(m => { new Image().src = 'art/mascot-' + m + '.png'; });
+
+/* ---------- 읽어 주기 ---------- */
+let voice = null;
+function pickVoice() {
+  // 장난감 목소리는 빼고, 자연스러운 목소리 순서로 고름 (기기마다 가진 목소리가 다름)
+  const JUNK = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Wobble|Fred|Good News|Jester|Junior|Kathy|Organ|Superstar|Ralph|Trinoids|Whisper|Zarvox|Grandma|Grandpa|Rocko|Eddy|Flo|Reed|Sandy|Shelley/i;
+  const vs = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang) && !JUNK.test(v.name));
+  const rank = v => /Google US English/i.test(v.name) ? 0
+    : /Premium|Enhanced|Neural|Natural|Siri/i.test(v.name) ? 1
+    : /Ava|Zoe|Evan|Nathan|Allison|Susan|Joelle|Noelle|Tom|Aria|Jenny|Guy/i.test(v.name) ? 2
+    : /Samantha/i.test(v.name) ? 3 : 4;
+  voice = vs.sort((a, b) => rank(a) - rank(b))[0] || null;
+}
+try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch (e) {}
+function speak(text) {
+  if (!text) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US'; u.rate = 0.95; if (voice) u.voice = voice;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* ---------- 대화 그리기 (OpChatMessage · OpSectionMessage · OpInfoTable) ---------- */
+function aiRow(key, mood, last, children) {
+  return h('div', { class: 'ai-row', key }, [
+    h('img', { class: ['avatar', last && S.hearing ? 'hearing' : ''], src: 'art/mascot-' + (last ? mood : 'listen') + '.png', alt: '' }),
+    h(C.OpChatMessage, { variant: 'ai', showActions: false }, () => h('div', { class: 'msg' }, children.filter(Boolean)))
+  ]);
+}
+const Thread = {
+  render() {
+    const q = S.q;
+    if (!q) return null;
+    const lastKey = S.status ? 'st' : S.revealed ? 'ans' : 'ask';
+    const rows = [];
+    if (q.img) rows.push(h('img', { class: 'scene', key: 'sc-' + q.img, src: q.img, alt: '', onError: e => {
+      const base = 'art/scenes/' + q.sc + '.jpg';   // 변형이 없으면 기본 컷, 그것도 없으면 숨김
+      if (!e.target.src.endsWith(base)) e.target.src = base; else e.target.hidden = true; } }));
+    rows.push(aiRow('ask', S.mood, lastKey === 'ask', [
+      q.id ? h('div', { class: 'idiom' }, [
+        h(C.OpBadge, { variant: 'weak', color: 'blue', size: 'lg' }, () => q.id),
+        h('span', { class: 'idiom-mean' }, q.im)
+      ]) : null,
+      h('p', { class: 'sit' }, q.s.replace(/([.?!]) /g, '$1\n')),
+      q.o
+        ? h('div', { class: 'say-row' }, [
+            S.sayOpen || S.revealed
+              ? h('p', { class: 'say' }, '“' + q.o + '”')
+              : h(C.OpButton, { variant: 'outlined', size: 'md', leadingIcon: 'eye', onClick: () => { S.sayOpen = true; } }, () => '문장 보기'),
+            h(C.OpIconButton, { icon: 'speaker-high', label: '다시 듣기', variant: 'ghost', size: 'lg', onClick: () => speak(q.o) })
+          ])
+        : h('p', { class: 'say none' }, '먼저 말을 거는 상황입니다.')
+    ]));
+    if (S.mine) rows.push(h(C.OpChatMessage, { key: 'mine', variant: 'user', message: S.mine, showActions: false }));
+    if (S.revealed) rows.push(aiRow('ans', S.mood, lastKey === 'ans', [
+      S.say ? h('p', { class: 'tutor-line' }, S.say) : null,
+      h('div', { class: 'model-row' }, [
+        h('p', { class: 'model', innerHTML: S.modelHtml }),
+        h(C.OpIconButton, { icon: 'speaker-high', label: '정답 듣기', variant: 'ghost', size: 'lg', onClick: () => speak(S.shown) })
+      ]),
+      S.shadowHtml ? h('p', { class: 'shadow-result', innerHTML: S.shadowHtml }) : null,
+      S.micOk ? h('div', { class: 'msg-acts' }, [
+        h(C.OpButton, { variant: 'outlined', size: 'md', leadingIcon: 'microphone', onClick: toggleShadow }, () => '따라 읽기')
+      ]) : null,
+      ...S.checks.map((c, i) => h(C.OpSectionMessage, {
+        key: 'chk' + i, type: c.kind === '시제 팁' ? 'info' : 'cautionary',
+        heading: c.kind, description: c.msg.replace(/\n/g, ' ') + (c.fix ? ' ' + c.fix : '')
+      })),
+      S.info.length ? h(C.OpInfoTable, { items: S.info, size: 'md', ratio: 30 }) : null
+    ]));
+    if (S.status) rows.push(aiRow('st', S.mood, true, [h('p', { class: 'tutor-line' }, S.status)]));
+    return h('div', { class: 'thread' }, rows);
+  }
+};
+DS.createApp(Thread).mount('#thread');
+
+/* ---------- 부품 올리기 ---------- */
+const btn = (el, label, props, onClick) =>
+  DS.mount(el, 'OpButton', { size: 'lg', ...props }, { default: () => label }, { emits: { click: onClick } });
+
+/* ---------- 스텝: 상황 순서로 묶고 8~10문제씩 나눔 ---------- */
+const GROUPS = [
+  ['출근·인사', q => ['onboard', 'elevator', 'pantry'].includes(q.sc)],
+  ['회의', q => q.sc === 'meeting'],
+  ['메일·자리 업무', q => q.sc === 'desk'],
+  ['화상 회의·전화', q => q.sc === 'video' || q.sc === 'phone'],
+  ['팀장 면담', q => q.sc === 'oneonone'],
+  ['디자인 리뷰', q => q.sc === 'review'],
+  ['발표', q => q.sc === 'present'],
+  ['고객 미팅', q => q.sc === 'client' || q.sc === 'lunch'],
+  ['퇴근 후 모임', q => q.sc === 'afterwork'],
+  ['출장·전시', q => q.c === 'trip'],
+  ['일상 대화', q => q.c === 'daily'],
+];
+const STEPS = [];
+for (const [name, fit] of GROUPS) {
+  const qs = Q.filter(q => q.c !== 'idiom' && fit(q));
+  const parts = Math.ceil(qs.length / 10);
+  for (let k = 0, at = 0; k < parts; k++) {
+    const n = Math.round((qs.length - at) / (parts - k));
+    STEPS.push({ title: parts > 1 ? name + ' ' + (k + 1) : name, qs: qs.slice(at, at + n) });
+    at += n;
+  }
+}
+const okd = q => !!(P[q.a] && (P[q.a].ok || P[q.a].box >= 1));   // 한 번이라도 정답
+const doneN = i => STEPS[i].qs.filter(okd).length;
+const cleared = i => doneN(i) === STEPS[i].qs.length;
+const curStep = () => { const k = STEPS.findIndex((s, i) => !cleared(i)); return k < 0 ? STEPS.length - 1 : k; };
+const allClear = () => STEPS.every((s, i) => cleared(i));
+const M = DS.reactive({ v: 0, msg: '' });
+DS.createApp({
+  render() {
+    M.v;
+    const ci = curStep(), all = allClear();
+    return h('div', { class: 'map' }, [
+      M.msg ? h(C.OpSectionMessage, { type: 'positive', heading: M.msg }) : null,
+      h(C.OpButton, { variant: 'solid', size: 'lg', block: true, onClick: () => openStep(ci) },
+        () => 'Step ' + (ci + 1) + ' ' + (all ? '복습' : doneN(ci) ? '이어 하기' : '시작')),
+      h(C.OpProgressTracker, {
+        type: 'vertical', size: 'lg', clickable: 'completed', active: all ? STEPS.length : ci,
+        steps: STEPS.map((st, i) => ({ label: 'Step ' + (i + 1) + ' ' + st.title, caption: '정답 ' + doneN(i) + ' / ' + st.qs.length })),
+        onChange: i => openStep(i)
+      })
+    ]);
+  }
+}).mount('#map');
+DS.mount('#toMap', 'OpButton', { variant: 'ghost', size: 'md', leadingIcon: 'caret-left' }, { default: () => '스텝' },
+  { emits: { click: () => showMap(true) } });
+let curS = -1, qi = -1;
+function showMap(on, msg) {
+  stopMic();
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  M.msg = on ? (msg || '') : ''; M.v++;
+  $('map').hidden = !on;
+  document.querySelector('.nav-row').hidden = on;
+  $('thread').hidden = on;
+  document.querySelector('.composer').hidden = on;
+  if (on) { curS = -1; window.scrollTo({ top: 0 }); }
+}
+function openStep(i) {
+  curS = i;
+  const qs = STEPS[i].qs, k = qs.findIndex(q => !okd(q));
+  reviewing = k < 0;
+  qi = k < 0 ? 0 : k;
+  showMap(false);
+  render(qs[qi]);
+}
+const prevBtn = DS.mount('#prevQ', 'OpIconButton', { icon: 'caret-left', label: '이전 문제', variant: 'outlined', size: 'md' }, {},
+  { emits: { click: () => goPrev() } });
+const nextBtn = DS.mount('#nextQ', 'OpIconButton', { icon: 'caret-right', label: '다음 문제', variant: 'outlined', size: 'md' }, {},
+  { emits: { click: () => goNext() } });
+
+// 채팅 입력: 앞쪽에 음성 입력 · 모범 답안, 뒤쪽은 DS 기본 보내기
+const chat = DS.mount('#chat', 'OpChatInput', {
+  placeholder: '영어 답변', label: '영어 답변', showCount: false, showLeading1: false, showLeading2: false,
+  modelValue: '',
+  'onUpdate:modelValue': v => { S.input = v; chat.update({ modelValue: v }); }
+}, {
+  leading: () => [
+    S.micOk ? h(C.OpIconButton, { icon: 'microphone', label: '음성 입력', size: 'xl', active: S.hearing, onClick: toggleMic }) : null,
+    h(C.OpButton, { variant: 'ghost', size: 'md', leadingIcon: 'eye', onClick: () => reveal('') }, () => '모범 답안')
+  ]
+}, { emits: { send: v => reveal(v) } });
+const setInput = v => { S.input = v; chat.update({ modelValue: v }); };
+// OpChatInput은 글이 바뀔 때 높이를 다시 잽니다. 숨긴 채로 비우면 높이가 0이 되므로
+// 보이는 상태에서 비우고, 다시 보일 때 한 번 더 재게 합니다.
+function showChat(on) {
+  if (on) {
+    $('chat').hidden = false; $('grade').hidden = true;
+    chat.update({ modelValue: ' ' });
+    DS.nextTick(() => setInput(''));
+  } else {
+    setInput('');
+    DS.nextTick(() => DS.nextTick(() => { $('chat').hidden = true; $('grade').hidden = false; }));
+  }
+}
+
+btn('#again', '다시 보기', { variant: 'outlined' }, () => grade(false));
+btn('#ok', '정답', { variant: 'solid', leadingIcon: 'check' }, () => grade(true));
+
+/* ---------- 설정 창: 테마 · 답변 기록 ---------- */
+const settingsDlg = DS.mount('#settingsDlg', 'OpDialog', {
+  title: '설정', size: 'md', open: false,
+  'onUpdate:open': v => settingsDlg.update({ open: v })
+}, {
+  default: () => h('div', { class: 'settings' }, [
+    h('section', { class: 'setting setting--row' }, [
+      h('h3', null, '테마'),
+      h(C.OpSegmented, {
+        items: [{ label: '라이트', value: 'light' }, { label: '다크', value: 'dark' }],
+        modelValue: S.theme, label: '테마',
+        'onUpdate:modelValue': v => { S.theme = themePref = v; try { localStorage.setItem('sp-theme', v); } catch (e) {} applyTheme(); }
+      })
+    ]),
+    h('section', { class: 'setting setting--row' }, [
+      h('h3', null, ['답변 기록', h('span', { class: 'setting-n' }, S.logN + '개')]),
+      h('div', { class: 'setting-acts' }, [
+        h(C.OpButton, { variant: 'ghost', size: 'md', disabled: !S.logN, onClick: clearLog }, () => '삭제'),
+        h(C.OpButton, { variant: 'outlined', size: 'md', leadingIcon: 'copy', disabled: !S.logN, onClick: copyLog }, () => '복사')
+      ])
+    ])
+  ])
+});
+DS.mount('#settingsBtn', 'OpIconButton', { icon: 'gear-six', label: '설정', variant: 'ghost', size: 'xl' }, {},
+  { emits: { click: () => settingsDlg.update({ open: true }) } });
+
+/* ---------- 마이크 (사파리·크롬에서만) ---------- */
+let rec = null, base = '', micMsg = '';
+function stopMic() { if (rec) { try { rec.stop(); } catch (e) {} } }
+function disableMic(why) {
+  S.micOk = false;
+  tutor('think', why || '이 브라우저에서는 마이크를 쓸 수 없습니다.\n키보드의 음성 입력을 사용해 주십시오.');
+}
+function listen(onText, onEnd) {
+  speechSynthesis.cancel();
+  rec = new SR();
+  rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = false;
+  rec.onresult = ev => { let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; onText(t.trim()); };
+  rec.onerror = ev => {
+    if (/not-allowed|service-not-allowed/.test(ev.error)) { disableMic('마이크 권한이 꺼져 있습니다.\n브라우저 설정에서 마이크를 허용해 주십시오.'); return; }
+    const msg = { 'no-speech': '말소리가 들리지 않았습니다.\n다시 말해 주십시오.', 'audio-capture': '마이크를 찾지 못했습니다.', network: '인터넷 연결을 확인해 주십시오.' }[ev.error];
+    micMsg = msg || '음성 인식이 멈췄습니다.';
+  };
+  rec.onend = () => { rec = null; S.hearing = false; onEnd && onEnd(); };
+  micMsg = '';
+  rec.start();
+  S.hearing = true; tutor('listen', '듣고 있습니다.');
+}
+function toggleMic() {
+  if (!S.micOk) return;
+  if (rec) { stopMic(); return; }
+  try {
+    base = S.input ? S.input.trim() + ' ' : '';
+    listen(t => setInput(base + t), () => { if (S.micOk) tutor(micMsg ? 'think' : 'listen', micMsg); });
+  } catch (e) { rec = null; tutor('think', '음성 인식을 시작하지 못했습니다.'); }
+}
+// 따라 읽기: 정답 문장을 읽으면 못 알아들은 단어에 밑줄
+function toggleShadow() {
+  if (!S.micOk || !S.shown) return;
+  if (rec) { stopMic(); return; }
+  let heard = '';
+  S.shadowHtml = '';
+  try {
+    listen(t => { heard = t; }, () => {
+      if (!heard) { tutor('think', micMsg || '아무 말도 들리지 않았습니다.\n다시 읽어 주십시오.'); return; }
+      const r = compare(S.shown, heard);
+      if (r.miss) { S.shadowHtml = r.html; tutor('cheer', '밑줄 친 단어를 다시 읽어 주십시오.'); }
+      else tutor('happy', '모든 단어를 알아들었습니다.');
+    });
+  } catch (e) { rec = null; }
+}
+
+/* ---------- 답변 기록 (복사해서 Claude에게 가져가기) ---------- */
+function logText() {
+  const lines = ['[영어 말하기 기록] ' + LOG.length + '개'];
+  for (const l of LOG) {
+    lines.push('- 상황: ' + l.s + (l.o ? ' / 상대: ' + l.o : ''));
+    lines.push('  내 답: ' + l.mine);
+    lines.push('  모범: ' + l.a);
+    if (l.ok != null) lines.push('  결과: ' + (l.ok ? '정답' : '다시 보기'));
+  }
+  return lines.join('\n');
+}
+async function copyLog() {
+  if (!LOG.length) return;
+  const text = logText();
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+    try { ok = document.execCommand('copy'); } catch (e2) {} t.remove();
+  }
+  settingsDlg.update({ open: false });
+  tutor(ok ? 'happy' : 'think', ok ? '답변 기록을 복사했습니다.\nClaude 대화창에 붙여 넣어 주십시오.' : '복사하지 못했습니다.');
+}
+function clearLog() {
+  if (LOG.length && confirm('답변 기록을 모두 삭제하시겠습니까?')) { LOG = []; saveLog(); S.logN = 0; }
+}
+
+/* ---------- 스텝 안에서 이동 ---------- */
+function goPrev() { if (qi > 0) { qi--; render(STEPS[curS].qs[qi]); } }
+function goNext() { const qs = STEPS[curS].qs; if (qi < qs.length - 1) { qi++; render(qs[qi]); } }
+// 채점 뒤: 아직 못 맞힌 문제로. 스텝을 다 맞히면 지도로 돌아가 다음 스텝을 엽니다.
+let reviewing = false;
+function next() {
+  const qs = STEPS[curS].qs;
+  if (reviewing) {
+    if (qi < qs.length - 1) { qi++; render(qs[qi]); return; }
+    reviewing = false; showMap(true, 'Step ' + (curS + 1) + ' 복습 완료'); return;
+  }
+  for (let d = 1; d <= qs.length; d++) {
+    const k = (qi + d) % qs.length;
+    if (!okd(qs[k])) { qi = k; render(qs[k]); return; }
+  }
+  const n = curS + 1;
+  showMap(true, n < STEPS.length ? 'Step ' + n + ' 완료, Step ' + (n + 1) + ' 열림' : '모든 스텝 완료');
+}
+function render(q) {
+  stopMic();
+  cur = q;
+  Object.assign(S, { q, sayOpen: false, mine: '', revealed: false, shown: '', modelHtml: '', say: '', info: [], checks: [], shadowHtml: '' });
+  afterGrade = null;
+  tutor('listen', '');
+  prevBtn.update({ disabled: qi <= 0 });
+  nextBtn.update({ disabled: qi >= STEPS[curS].qs.length - 1 });
+  showChat(true);
+  $('qno').textContent = 'Step ' + (curS + 1);
+  updateCount();
+  window.scrollTo({ top: 0 });
+  if (q.o) speak(q.o);
+}
+
+/* ---------- 비교: 모범 답안에서 내 답에 없는 단어 표시 ---------- */
+const words = s => (s.toLowerCase().replace(/[’']/g, "'").match(/[a-z0-9']+/g) || []);
+function compare(model, mine) {
+  const have = {};
+  words(mine).forEach(w => have[w] = (have[w] || 0) + 1);
+  let miss = 0;
+  const html = model.split(/(\s+)/).map(tok => {
+    const w = words(tok)[0];
+    if (!w) return esc(tok);
+    if (have[w]) { have[w]--; return esc(tok); }
+    miss++;
+    return '<mark>' + esc(tok) + '</mark>';
+  }).join('');
+  return { html, miss };
+}
+function reveal(text) {
+  if (!cur || S.revealed) return;
+  stopMic();
+  const mine = (text || '').trim();
+  // 모범 답안 + 다른 맞는 표현 가운데 내 답과 가장 가까운 것
+  const cands = [cur.a, cur.b, ...(cur.x || [])].filter(Boolean);
+  const rate = (c, r) => r.miss / Math.max(1, words(c).length);
+  let best = { text: cur.a, ...compare(cur.a, mine) };
+  if (mine) for (const c of cands) { const r = compare(c, mine); if (rate(c, r) < rate(best.text, best)) best = { text: c, ...r }; }
+  const shown = mine ? best.text : cur.a;
+  const isAlt = shown !== cur.a;
+  const others = cands.filter(c => c !== shown && c !== cur.a).slice(0, 3);
+  Object.assign(S, {
+    mine, revealed: true, shown, status: '', shadowHtml: '',
+    modelHtml: mine ? best.html : esc(cur.a),
+    mood: !mine ? 'think' : best.miss ? 'cheer' : 'happy',
+    say: !mine ? '' : best.miss ? '밑줄 친 단어가 빠졌습니다.' : '모범 답안과 같습니다.',
+    info: [
+      isAlt ? { label: '모범 답안', value: cur.a } : null,
+      ...others.map((o, i) => ({ label: i ? '' : '다른 표현', value: o })),
+      cur.t ? { label: '포인트', value: cur.t } : null
+    ].filter(Boolean),
+    checks: []
+  });
+  showChat(false);
+  runChecks(mine);
+  if (mine) { LOG.push({ t: Date.now(), s: cur.s, o: cur.o, a: cur.a, mine, ok: null }); lastLog = LOG.length - 1; saveLog(); S.logN = LOG.length; }
+  else lastLog = -1;
+  DS.nextTick(() => {
+    const rows = document.querySelectorAll('.ai-row');
+    rows[rows.length - 1]?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  });
+  speak(shown);
+}
+
+const WEEK = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|next week|the end';
+const RULES = [
+  { re: /\bthank you (?!for\b|so\b|very\b|all\b|too\b|everyone\b|guys\b|again\b)(\w+ing|your)\b/i, kind: '빠진 단어',
+    msg: 'Thank you 뒤에 이유가 오면 for를 붙입니다.', fix: m => 'Thank you for ' + m[1] },
+  { re: /\bany (question|idea|comment|suggestion|problem|issue|change|update)\b/i, kind: '복수형',
+    msg: 'any 뒤에는 보통 복수형을 씁니다.', fix: m => 'any ' + m[1] + 's' },
+  { re: /\b(i|we) (really )?appreciated (it|that)\b/i, kind: '시제',
+    msg: '지금 고마울 때는 현재형을 씁니다.', fix: m => m[1] + ' ' + (m[2] || '') + 'appreciate ' + m[3] },
+  { re: /\brepeat\b.*\bagain\b/i, kind: '겹친 말', msg: 'repeat에 이미 "다시"가 들어 있어 again은 뺍니다.' },
+  { re: /\balso\b.*\btoo\b|\btoo\b.*\balso\b/i, kind: '겹친 말', msg: 'also와 too는 둘 중 하나만 씁니다.' },
+  { re: /\blate (about |around )?(\d+) ?(minutes?|mins?)\b/i, kind: '순서',
+    msg: '늦는 시간은 late 앞에 옵니다.', fix: m => (m[1] || '') + m[2] + ' minutes late' },
+  { re: /\bsorry (to be|for being) late\b/i, kind: '표현', msg: '늦게 도착했을 때는 이렇게 말합니다.', fix: () => "Sorry I'm late." },
+  { re: new RegExp('\\buntil (' + WEEK + ')\\b', 'i'), kind: '단어', msg: '마감일은 until(계속) 대신 by(그때까지 끝냄)를 씁니다.', fix: m => 'by ' + m[1] },
+  { re: /\bcheck (this|it) out\b/i, only: 'business', kind: '직역', msg: 'check this out은 "이거 봐 봐!"라는 뜻입니다.\n업무 확인 부탁은 take a look을 씁니다.', fix: () => 'take a look' },
+  { re: /\bgo for it\b/i, kind: '직역', msg: 'go for it은 "도전해 봐!"라는 뜻입니다.\n진행한다는 말은 go ahead를 씁니다.', fix: () => 'go ahead with it' },
+  { re: /\b(let you know|get back to you) again\b/i, kind: '직역', msg: '"다시 알려 드리겠습니다"의 "다시"는 again이 아닙니다.\nagain을 빼야 합니다.', fix: m => m[1] },
+  { re: /\bi(?:'?m| am) done (what|the|it)\b/i, kind: '표현', msg: '작업을 끝냈다는 말은 이렇게 합니다.', fix: () => "I've finished it / I've made the changes" },
+  { re: /\bin hurry\b/i, kind: '빠진 단어', msg: 'a가 빠졌습니다.', fix: () => 'in a hurry' },
+  { re: /\breach(ing)? me\b/i, kind: '단어', msg: '"먼저 연락하다"는 reach out입니다.', fix: m => 'reach' + (m[1] || '') + ' out' },
+  { re: /\bdiscuss about\b/i, kind: '겹친 말', msg: 'discuss 뒤에는 about을 붙이지 않습니다.', fix: () => 'discuss' },
+  { re: /\bexplain me\b/i, kind: '빠진 단어', msg: 'explain 뒤에 사람이 오면 to를 붙입니다.', fix: () => 'explain to me' },
+  { re: /\bthere(?: is|'s) (many|a lot of|lots of|several|two|three|four|five|\d+) (\w+)\b/i, kind: '문법',
+    msg: '여러 개면 there is 대신 there are를 씁니다.', fix: m => 'there are ' + m[1] + ' ' + m[2] },
+  { re: /\bprefer (.+?) than\b/i, kind: '단어', msg: 'prefer A to B처럼 than 대신 to를 씁니다.', fix: m => 'prefer ' + m[1] + ' to' },
+  { re: /\buntil (\d{1,2}(?::\d\d)? ?(?:a\.?m\.?|p\.?m\.?|o'clock))/i, kind: '단어', msg: '그때까지 끝내는 일이면 until 대신 by를 씁니다.', fix: m => 'by ' + m[1] },
+  // 한국인이 자주 틀리는 표현
+  { re: /\bcontact to\b/i, kind: '겹친 말', msg: 'contact 뒤에는 to를 붙이지 않습니다.', fix: () => 'contact' },
+  { re: /\b(explain(?:ed|s|ing)?|mention(?:ed|s|ing)?|emphasi[sz](?:e|ed|es|ing)) (about|on)\b/i, kind: '겹친 말', msg: '이 동사 뒤에는 about이나 on을 붙이지 않습니다.', fix: m => m[1] },
+  { re: /\bjoin to\b/i, kind: '겹친 말', msg: 'join 뒤에는 to를 붙이지 않습니다.', fix: () => 'join' },
+  { re: /\breturn back\b/i, kind: '겹친 말', msg: 'return에 이미 "돌아가다"라는 뜻이 들어 있습니다.', fix: () => 'return' },
+  { re: /\b(go|going|went|come|coming|came|get|got) to (home|there|here|abroad|downtown)\b/i, kind: '겹친 말',
+    msg: 'home, there, here 앞에는 to를 붙이지 않습니다.', fix: m => m[1] + ' ' + m[2] },
+  { re: /\blisten (music|the|my|your|his|her|it|this|that)\b/i, kind: '빠진 단어', msg: 'listen 뒤에는 to가 필요합니다.', fix: m => 'listen to ' + m[1] },
+  { re: /\bmarried with\b/i, kind: '단어', msg: '"~와 결혼했다"는 married to입니다.', fix: () => 'married to' },
+  { re: /\bi(?:'m| am) (?:so |very |really |a bit |kind of )?(boring|exciting|interesting|tiring|confusing|surprising|disappointing)\b/i, kind: '단어',
+    msg: '내 기분은 -ed로 말합니다.\n-ing는 "남을 그렇게 만드는"이라는 뜻입니다.', fix: m => "I'm " + m[1].toLowerCase().replace(/ing$/, 'ed') },
+  { re: /\bvery (like|love|want|enjoy)\b/i, kind: '단어', msg: '동사는 very 대신 really로 꾸밉니다.', fix: m => 'really ' + m[1] },
+  { re: /\b(in|at) (monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b/i, kind: '전치사', msg: '요일 앞에는 on을 씁니다.', fix: m => 'on ' + m[2] },
+  { re: /\b(on|in) (\d{1,2}(?::\d\d)? ?(?:a\.?m\.?|p\.?m\.?|o'clock))/i, kind: '전치사', msg: '시각 앞에는 at을 씁니다.', fix: m => 'at ' + m[2] },
+  { re: /\bat (morning|afternoon|evening)\b/i, kind: '전치사', msg: '아침, 오후, 저녁 앞에는 in the를 씁니다.', fix: m => 'in the ' + m[1] },
+  { re: /\bsince (\d+|two|three|four|five|several|a few|many) (years?|months?|weeks?|days?|hours?)\b/i, kind: '전치사',
+    msg: '기간에는 since 대신 for를 씁니다.\nsince는 시작 시점(since 2020)에 씁니다.', fix: m => 'for ' + m[1] + ' ' + m[2] },
+  { re: /\bhow do you think\s*(\?|about\b|$)/i, kind: '직역', msg: '"어떻게 생각하세요?"는 how 대신 what을 씁니다.', fix: () => 'What do you think?' },
+  { re: /\b(?:do|does|did|doing|done) (a|some|many) mistakes?\b/i, kind: '단어', msg: '실수는 do 대신 make를 씁니다.', fix: m => 'make ' + m[1] + ' mistake' + (m[1] === 'a' ? '' : 's') },
+  { re: /\baccording to me\b/i, kind: '표현', msg: '내 의견은 according to 대신 이렇게 말합니다.', fix: () => 'In my opinion' },
+  { re: /\b(informations|advices|feedbacks|equipments|furnitures|homeworks|luggages|baggages)\b/i, kind: '복수형',
+    msg: '셀 수 없는 단어라 s를 붙이지 않습니다.', fix: m => m[1].replace(/s$/i, '') },
+  { re: /\ban? (feedback|information|advice|homework|equipment|luggage)\b/i, kind: '단어',
+    msg: '셀 수 없는 단어라 a를 붙이지 않습니다.\n"하나"를 말하려면 a piece of를 씁니다.', fix: m => m[1] },
+  { re: /\bsuggest(?:ed|s)? (me|you|him|her|us|them) to\b/i, kind: '문법', msg: 'suggest는 "사람 + to" 형태로 쓰지 않습니다.', fix: () => 'suggest that I/you ~' },
+  { re: /\b(i|we) (updated|finished|summarized|sent|made|missed)\b(?! an? mistake)/i, kind: '시제 팁',
+    msg: '방금 끝낸 일을 알릴 때는 I\'ve를 쓰면 더 자연스럽습니다.', fix: m => (m[1].toLowerCase() === 'we' ? "We've " : "I've ") + m[2] },
+];
+const OK_START = /^(sure|okay|ok|yes|yeah|no|great|sorry|hi|hello|well|so|actually|oh|wow|hmm|thanks|good|right|alright|then)$/i;
+function commaSplice(text) {
+  // "It's not urgent, take your time."처럼 완전한 두 문장을 쉼표로 이은 것
+  for (const part of text.split(/[.!?]/)) {
+    const m = part.match(/^\s*(.+?),\s*(i|we|you|it|they|he|she|can|could|let's|please|take|thank|that's|it's|i'll|i'm)\b/i);
+    if (m && !OK_START.test(m[1].trim()) && m[1].trim().split(/\s+/).length >= 3) return true;
+  }
+  return false;
+}
+const LT_KIND = { TYPOS: '철자', GRAMMAR: '문법', MISC: '문법', CONFUSED_WORDS: '헷갈리는 단어', COLLOCATIONS: '어울리는 말', REDUNDANCY: '겹친 말', NONSTANDARD_PHRASES: '표현' };
+// 엉뚱한 답: 모범 답안·다른 표현과 내용어(기능어 제외)가 거의 겹치지 않을 때
+const STOP = new Set('a an the i you we it is are am be was were to of in on at for and or but so do does did can could will would should my your our me us this that these those there here have has had just please then very really ok okay yes no sure oh well'.split(' '));
+const content = s => words(s).map(w => w.replace(/'s$|s$/, '')).filter(w => w.length > 2 && !STOP.has(w));
+function offTopic(text) {
+  const mine = content(text);
+  if (mine.length < 3) return false;
+  const ref = new Set([...content(cur.a), ...content(cur.b || ''), ...(cur.x || []).flatMap(content), ...content(cur.o || ''), ...content(cur.s.replace(/[가-힣]/g, ' '))]);
+  const hit = mine.filter(w => ref.has(w)).length;
+  return hit / mine.length < 0.2 && hit < 2;
+}
+
+let checkSeq = 0;
+function setChecks(items) {
+  S.checks = items;
+  const real = items.filter(i => i.kind !== '시제 팁');
+  if (real.length) { S.mood = 'think'; S.say = '고칠 점이 ' + real.length + '개 있습니다.'; }
+}
+async function runChecks(text) {
+  const seq = ++checkSeq;
+  if (!text) return;
+  const items = [];
+  for (const r of RULES) {
+    if (r.only && r.only !== cur.c) continue;
+    const m = text.match(r.re);
+    if (m) items.push({ kind: r.kind, msg: r.msg, fix: r.fix ? r.fix(m) : '' });
+  }
+  if (cur.k && !new RegExp(cur.k, 'i').test(text)) items.unshift({ kind: '숙어', msg: '이 문제의 숙어가 답변에 없습니다.', fix: '넣을 숙어: ' + cur.id });
+  if (commaSplice(text)) items.push({ kind: '문장 부호', msg: '완전한 문장 두 개는 쉼표 대신 마침표로 끊습니다.' });
+  if (offTopic(text)) items.unshift({ kind: '상황 확인', msg: '모범 답안과 겹치는 말이 거의 없습니다.\n상황을 다시 확인해 주십시오.' });
+  setChecks(items.slice());
+  try {
+    const body = new URLSearchParams({ text, language: 'en-US' });
+    const res = await fetch('https://api.languagetool.org/v2/check', { method: 'POST', body });
+    if (!res.ok) throw new Error(res.status);
+    const d = await res.json();
+    if (seq !== checkSeq) return;
+    for (const m of d.matches || []) {
+      const kind = LT_KIND[m.rule?.category?.id];
+      if (!kind) continue;
+      const bad = text.substr(m.offset, m.length);
+      const rep = (m.replacements || [])[0]?.value;
+      const msg = kind === '철자' ? '철자를 확인해 주십시오.' : (m.shortMessage || m.message);
+      items.push({ kind, msg, fix: rep ? bad + ' → ' + rep : '' });
+    }
+    setChecks(items.slice());
+  } catch (e) { /* 연결 실패면 내 규칙 결과만 둡니다 */ }
+}
+
+function grade(good) {
+  if (!cur) return;
+  const p = P[cur.a] || { box: 0, seen: 0 };
+  p.box = good ? Math.min(3, p.box + 1) : 0;
+  if (good) p.ok = 1;
+  p.seen++;
+  P[cur.a] = p; save();
+  if (lastLog >= 0 && LOG[lastLog]) { LOG[lastLog].ok = good; saveLog(); }
+  lastLog = -1;
+  done++;
+  afterGrade = good;
+  next();
+}
+function updateCount() {
+  if (curS < 0) return;
+  $('count').textContent = STEPS[curS].title + ', 정답 ' + doneN(curS) + ' / ' + STEPS[curS].qs.length;
+}
+
+showMap(true);
+
+/* 점검용: 주소 끝에 #verify 를 붙이면 결과를 body에 남김 (rules/standalone.md §9) */
+if (/verify/.test(location.hash)) {
+  setTimeout(() => { if (/answer/.test(location.hash)) openStep(curStep()); if (/answer/.test(location.hash)) reveal(/mine/.test(location.hash) ? 'I has many feedbacks about it' : ''); setTimeout(() => { document.body.dataset.verify = JSON.stringify(DS.verify()); }, 200); }, 300);
+}
+}
+</script>
+</body>
+</html>
